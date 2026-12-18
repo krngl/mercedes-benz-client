@@ -89,6 +89,8 @@ export interface LongLike {
 export interface DecodedAttributeStatus {
   attribute_type?: string;
   status?: number;
+  /** Seconds since the epoch. */
+  timestamp?: number | LongLike;
   timestamp_in_ms?: number | LongLike;
   [oneofValueField: string]: unknown;
 }
@@ -121,6 +123,7 @@ export interface DecodedAssignedVehicles {
  */
 export interface DecodedVehicleStatusAttribute {
   value?: unknown;
+  metadata?: { timestamp?: { seconds?: number | LongLike; nanos?: number } };
 }
 
 /**

@@ -35,6 +35,7 @@ export interface Position {
   latitude: number;
   longitude: number;
   heading?: number;
+  /** When the car took this position (the latitude's own timestamp), falling back to `emittedAt` when the backend sent none. */
   timestamp: Date;
 }
 
@@ -297,5 +298,7 @@ export interface VehicleUpdate {
   fullUpdate: boolean;
   emittedAt: Date;
   attributes: Partial<VehicleAttributes> & Record<string, AttributeValue>;
+  /** When the car measured each attribute, for those the backend timestamped. Can be far older than `emittedAt` for re-sent cached values. */
+  timestamps: Record<string, Date>;
   position?: Position;
 }

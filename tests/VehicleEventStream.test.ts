@@ -27,6 +27,10 @@ function pushBufferFor(vin: string, attributes: Record<string, unknown>): Buffer
 }
 
 function decodeAttributes(attributes: Record<string, unknown>): VehicleUpdate['attributes'] {
+  return decodeVepUpdate(attributes).attributes;
+}
+
+function decodeVepUpdate(attributes: Record<string, unknown>): VehicleUpdate {
   const stream = new VehicleEventStream(new MercedesBenzClient());
   let update: VehicleUpdate | undefined;
   stream.on('update', (u) => {
@@ -37,7 +41,7 @@ function decodeAttributes(attributes: Record<string, unknown>): VehicleUpdate['a
   (stream as any).handleMessage(pushBufferFor('WDD1234567890ABCD', attributes));
 
   if (!update) throw new Error('no update emitted');
-  return update.attributes;
+  return update;
 }
 
 function vehicleStatusPushBufferFor(vin: string, fields: Record<string, unknown>, fullUpdate = false): Buffer {
@@ -99,6 +103,36 @@ describe('VehicleEventStream attribute decoding', () => {
   });
 });
 
+describe('VehicleEventStream VEP timestamps', () => {
+  it("stamps the position with the latitude's own timestamp, not the emit time", () => {
+    const update = decodeVepUpdate({
+      positionLat: { double_value: 48.7, timestamp_in_ms: 1_699_999_000_000 },
+      positionLong: { double_value: 9.3, timestamp_in_ms: 1_699_999_000_000 },
+    });
+    expect(update.emittedAt).toEqual(new Date(1_700_000_000_000));
+    expect(update.position?.timestamp).toEqual(new Date(1_699_999_000_000));
+  });
+
+  it("keeps each attribute's timestamp", () => {
+    const update = decodeVepUpdate({ ignitionstate: { int_value: 4, timestamp_in_ms: 1_699_999_500_000 } });
+    expect(update.timestamps.ignitionstate).toEqual(new Date(1_699_999_500_000));
+  });
+
+  it('falls back to the seconds timestamp when there is no millisecond one', () => {
+    const update = decodeVepUpdate({ ignitionstate: { int_value: 4, timestamp_in_ms: 0, timestamp: 1_699_999_500 } });
+    expect(update.timestamps.ignitionstate).toEqual(new Date(1_699_999_500_000));
+  });
+
+  it('falls back to the emit time when the position carries no timestamp', () => {
+    const update = decodeVepUpdate({
+      positionLat: { double_value: 48.7, timestamp_in_ms: 0 },
+      positionLong: { double_value: 9.3, timestamp_in_ms: 0 },
+    });
+    expect(update.timestamps.positionLat).toBeUndefined();
+    expect(update.position?.timestamp).toEqual(new Date(1_700_000_000_000));
+  });
+});
+
 describe('VehicleEventStream vehicle_status_updates decoding', () => {
   it('decodes ignitionstate off the VehicleStatusUpdate channel', () => {
     const update = decodeVehicleStatusUpdate({ ignitionstate: { value: 4 } });
@@ -136,5 +170,14 @@ describe('VehicleEventStream vehicle_status_updates decoding', () => {
     (stream as any).handleMessage(buf);
 
     expect(position).toMatchObject({ latitude: 48.1, longitude: 11.5, heading: 90 });
+  });
+
+  it('stamps the position with the metadata timestamp of position_lat', () => {
+    const update = decodeVehicleStatusUpdate({
+      position_lat: { value: 48.1, metadata: { timestamp: { seconds: 1_699_999_000, nanos: 250_000_000 } } },
+      position_long: { value: 11.5 },
+    });
+    expect(update.timestamps.position_lat).toEqual(new Date(1_699_999_000_250));
+    expect(update.position?.timestamp).toEqual(new Date(1_699_999_000_250));
   });
 });

@@ -22,6 +22,7 @@ import {
   type DecodedPushMessage,
   type DecodedVEPUpdate,
   type DecodedVehicleStatusUpdate,
+  type LongLike,
   PushMessage,
 } from './proto';
 import type { AttributeValue, Position, VehicleUpdate } from './types';
@@ -242,8 +243,11 @@ export class VehicleEventStream extends (EventEmitter as new () => TypedEventEmi
 
   private emitVepUpdate(vin: string, vep: DecodedVEPUpdate): void {
     const attributes: Record<string, AttributeValue> = {};
+    const timestamps: Record<string, Date> = {};
     for (const [key, status] of Object.entries(vep.attributes ?? {})) {
       attributes[key] = extractAttributeValue(status);
+      const timestamp = attributeTimestamp(status);
+      if (timestamp) timestamps[key] = timestamp;
     }
 
     const emittedAt = new Date(Number(vep.emit_timestamp_in_ms ?? vep.emit_timestamp ?? Date.now()));
@@ -257,7 +261,7 @@ export class VehicleEventStream extends (EventEmitter as new () => TypedEventEmi
         latitude,
         longitude,
         heading: typeof heading === 'number' ? heading : undefined,
-        timestamp: emittedAt,
+        timestamp: timestamps[POSITION_LAT_KEY] ?? emittedAt,
       };
     }
 
@@ -266,6 +270,7 @@ export class VehicleEventStream extends (EventEmitter as new () => TypedEventEmi
       fullUpdate: Boolean(vep.full_update),
       emittedAt,
       attributes,
+      timestamps,
       position,
     };
 
@@ -274,7 +279,7 @@ export class VehicleEventStream extends (EventEmitter as new () => TypedEventEmi
   }
 
   private emitVehicleStatusUpdate(vin: string, status: DecodedVehicleStatusUpdate): void {
-    const attributes = extractVehicleStatusAttributes(status);
+    const { attributes, timestamps } = extractVehicleStatusAttributes(status);
 
     const emittedAt = new Date();
     const latitude = attributes[STATUS_POSITION_LAT_KEY];
@@ -287,7 +292,7 @@ export class VehicleEventStream extends (EventEmitter as new () => TypedEventEmi
         latitude,
         longitude,
         heading: typeof heading === 'number' ? heading : undefined,
-        timestamp: emittedAt,
+        timestamp: timestamps[STATUS_POSITION_LAT_KEY] ?? emittedAt,
       };
     }
 
@@ -296,6 +301,7 @@ export class VehicleEventStream extends (EventEmitter as new () => TypedEventEmi
       fullUpdate: Boolean(status.full_update),
       emittedAt,
       attributes,
+      timestamps,
       position,
     };
 
@@ -353,13 +359,34 @@ function unwrapAttributeValue(value: unknown): AttributeValue {
  * message-field presence), so `Object.keys()` here is exactly "what did the
  * backend send this time" — confirmed against a live decode round-trip.
  */
-function extractVehicleStatusAttributes(status: DecodedVehicleStatusUpdate): Record<string, AttributeValue> {
+function extractVehicleStatusAttributes(status: DecodedVehicleStatusUpdate): {
+  attributes: Record<string, AttributeValue>;
+  timestamps: Record<string, Date>;
+} {
   const attributes: Record<string, AttributeValue> = {};
+  const timestamps: Record<string, Date> = {};
   for (const key of Object.keys(status)) {
     if (key === 'fin_or_vin' || key === 'full_update') continue;
     const field = status[key];
     if (field === null || field === undefined || typeof field !== 'object') continue;
     attributes[key] = unwrapAttributeValue(field.value);
+    const seconds = toNumber(field.metadata?.timestamp?.seconds);
+    if (seconds) timestamps[key] = new Date(seconds * 1000 + Math.floor((field.metadata?.timestamp?.nanos ?? 0) / 1e6));
   }
-  return attributes;
+  return { attributes, timestamps };
+}
+
+/**
+ * When the car measured this value, which can be long before the message
+ * carrying it: the backend re-sends cached values with a fresh emit time.
+ * Undefined when the backend sent none (proto3 decodes a missing int64 as 0).
+ */
+function attributeTimestamp(status: DecodedAttributeStatus | undefined): Date | undefined {
+  const ms = toNumber(status?.timestamp_in_ms) || toNumber(status?.timestamp) * 1000;
+  return ms ? new Date(ms) : undefined;
+}
+
+function toNumber(value: number | LongLike | undefined | null): number {
+  if (value === undefined || value === null) return 0;
+  return typeof value === 'number' ? value : value.toNumber();
 }
