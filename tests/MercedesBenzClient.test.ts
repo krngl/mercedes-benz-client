@@ -85,4 +85,17 @@ describe('MercedesBenzClient', () => {
     const client = new MercedesBenzClient({ deviceId: 'stable-id' });
     expect(client.getDeviceId()).toBe('stable-id');
   });
+
+  it('sends a destination to the car as a single-POI route, with absent address parts as empty strings', async () => {
+    const client = new MercedesBenzClient();
+    mockAxios.post.mockResolvedValueOnce({ status: 204, data: '' });
+
+    await client.sendRoute('W1N0000000000000', { title: 'Office', latitude: 48.7, longitude: 9.2, city: 'Stuttgart' });
+
+    expect(mockAxios.post).toHaveBeenCalledWith('/v1/vehicle/W1N0000000000000/route', {
+      routeTitle: 'Office',
+      routeType: 'singlePOI',
+      waypoints: [{ title: 'Office', latitude: 48.7, longitude: 9.2, street: '', postalCode: '', city: 'Stuttgart' }],
+    });
+  });
 });

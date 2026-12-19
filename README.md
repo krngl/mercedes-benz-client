@@ -89,6 +89,14 @@ const vehicles = await client.getVehicles();
 // [{ vin, fin, licensePlate, model, modelYear }]
 ```
 
+### Send a destination to the car
+
+```ts
+await client.sendRoute(vin, { title: 'Brandenburger Tor', latitude: 52.5162746, longitude: 13.3755154, street: 'Pariser Platz', postalCode: '10117', city: 'Berlin' });
+```
+
+Same as "send to car" in the Mercedes app: the head unit offers the destination and the driver starts guidance. Address parts are optional. Try it locally with `yarn send-route <vin> <title> <latitude> <longitude> [street] [postalCode] [city]`.
+
 ### Manual token refresh
 
 ```ts

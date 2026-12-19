@@ -40,6 +40,17 @@ export interface MercedesBenzClientOptions {
   deviceId?: string;
 }
 
+/** A single destination for the car's navigation; the head unit offers it to the driver, who starts guidance. */
+export interface RouteDestination {
+  /** Shown in the car, e.g. "Office" or "Dr. Müller". */
+  title: string;
+  latitude: number;
+  longitude: number;
+  street?: string;
+  postalCode?: string;
+  city?: string;
+}
+
 export class MercedesBenzClient {
   private readonly deviceId: string;
   private readonly rest: AxiosInstance;
@@ -283,6 +294,16 @@ export class MercedesBenzClient {
     const res = await this.rest.get<{ assignedVehicles?: unknown[] } | unknown[]>('/v2/vehicles');
     const raw = Array.isArray(res.data) ? res.data : (res.data.assignedVehicles ?? []);
     return raw.map((v) => VehicleSchema.parse(v));
+  }
+
+  /** Sends a destination to the car's navigation, as "send to car" in the Mercedes app does. */
+  public async sendRoute(vin: string, destination: RouteDestination): Promise<void> {
+    const { title, latitude, longitude, street = '', postalCode = '', city = '' } = destination;
+    await this.rest.post(`/v1/vehicle/${encodeURIComponent(vin)}/route`, {
+      routeTitle: title,
+      routeType: 'singlePOI',
+      waypoints: [{ title, latitude, longitude, street, postalCode, city }],
+    });
   }
 
   private apiHeaders(): Record<string, string> {

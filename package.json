@@ -38,6 +38,7 @@
     "lint": "biome check",
     "login": "ts-node scripts/login.ts",
     "stream": "ts-node scripts/stream.ts",
+    "send-route": "ts-node scripts/send-route.ts",
     "gen:proto": "ts-node scripts/build-descriptors.ts"
   },
   "packageManager": "yarn@4.12.0",
